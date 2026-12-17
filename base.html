@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{% block title %}FaceAttend{% endblock %} — Biometric Attendance</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.44.0/tabler-icons.min.css" rel="stylesheet">
+<style>
+:root {
+  --sidebar-w: 220px;
+  --brand:     #185FA5;
+  --brand-lt:  #E6F1FB;
+}
+body { background: #f4f6fb; font-family: 'Segoe UI', sans-serif; }
+
+/* Sidebar */
+#sidebar {
+  position: fixed; top:0; left:0; height:100vh;
+  width: var(--sidebar-w);
+  background: #fff;
+  border-right: 1px solid #e8eaf0;
+  display: flex; flex-direction: column; z-index:100;
+}
+.sidebar-brand {
+  padding: 20px 18px 16px;
+  border-bottom: 1px solid #e8eaf0;
+}
+.sidebar-brand h6 { font-weight:700; color: var(--brand); margin:0; font-size:15px; }
+.sidebar-brand small { color:#888; font-size:11px; }
+.nav-link {
+  display:flex; align-items:center; gap:10px;
+  padding:9px 16px; border-radius:8px; margin:2px 8px;
+  color:#555; font-size:13.5px; text-decoration:none;
+  transition: background .15s, color .15s;
+}
+.nav-link:hover { background: var(--brand-lt); color: var(--brand); }
+.nav-link.active { background: var(--brand-lt); color: var(--brand); font-weight:600; }
+.nav-link i { font-size:18px; }
+.sidebar-footer {
+  margin-top:auto; padding:14px 18px;
+  border-top:1px solid #e8eaf0; font-size:12px; color:#999;
+}
+
+/* Main content */
+#main { margin-left: var(--sidebar-w); min-height:100vh; }
+.topbar {
+  background:#fff; border-bottom:1px solid #e8eaf0;
+  padding:14px 28px; display:flex; align-items:center;
+  justify-content:space-between;
+}
+.topbar h5 { margin:0; font-weight:600; font-size:16px; color:#222; }
+.content-area { padding:28px; }
+
+/* Cards */
+.stat-card {
+  background:#fff; border-radius:12px;
+  border:1px solid #e8eaf0; padding:20px;
+}
+.stat-card .val { font-size:28px; font-weight:700; }
+.stat-card .lbl { font-size:12px; color:#888; text-transform:uppercase; letter-spacing:.05em; }
+.badge-live {
+  background:#EAF3DE; color:#3B6D11;
+  padding:4px 12px; border-radius:20px; font-size:12px;
+  display:inline-flex; align-items:center; gap:6px;
+}
+.dot { width:7px; height:7px; border-radius:50%; background:#639922;
+       animation: pulse 1.5s infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+/* Scan frame */
+.scan-wrap { position:relative; width:260px; height:260px; margin:0 auto; }
+.scan-face  { width:100%; height:100%; border-radius:50%; background:#E6F1FB;
+              display:flex; align-items:center; justify-content:center; }
+.scan-face i { font-size:110px; color:#185FA5; }
+.corner { position:absolute; width:22px; height:22px; border-color:#378ADD; border-style:solid; }
+.c-tl { top:-3px; left:-3px; border-width:3px 0 0 3px; border-radius:4px 0 0 0; }
+.c-tr { top:-3px; right:-3px; border-width:3px 3px 0 0; border-radius:0 4px 0 0; }
+.c-bl { bottom:-3px; left:-3px; border-width:0 0 3px 3px; border-radius:0 0 0 4px; }
+.c-br { bottom:-3px; right:-3px; border-width:0 3px 3px 0; border-radius:0 0 4px 0; }
+.scan-line { position:absolute; left:10px; right:10px; height:2px;
+             background:#378ADD; opacity:.8;
+             animation:scandown 2s linear infinite; }
+@keyframes scandown { 0%{top:12px;opacity:.9} 85%{top:248px;opacity:.9} 100%{top:12px;opacity:0} }
+
+/* Status toast */
+#status-box {
+  border-radius:10px; padding:14px 18px;
+  font-size:14px; min-height:54px;
+  transition: all .3s;
+}
+</style>
+{% block extra_css %}{% endblock %}
+</head>
+<body>
+
+<div id="sidebar">
+  <div class="sidebar-brand">
+    <div class="d-flex align-items-center gap-2 mb-1">
+      <div style="width:32px;height:32px;background:var(--brand-lt);border-radius:8px;display:flex;align-items:center;justify-content:center;">
+        <i class="ti ti-scan" style="color:var(--brand);font-size:18px;"></i>
+      </div>
+      <h6>FaceAttend</h6>
+    </div>
+    <small>Biometric Attendance v1.0</small>
+  </div>
+  <nav class="mt-2">
+    <a href="/dashboard" class="nav-link {% if request.path=='/dashboard' %}active{% endif %}">
+      <i class="ti ti-layout-dashboard"></i> Dashboard</a>
+    <a href="/attendance" class="nav-link {% if request.path=='/attendance' %}active{% endif %}">
+      <i class="ti ti-scan"></i> Live Scan</a>
+    <a href="/students" class="nav-link {% if request.path.startswith('/students') %}active{% endif %}">
+      <i class="ti ti-users"></i> Students</a>
+    <a href="/reports" class="nav-link {% if request.path=='/reports' %}active{% endif %}">
+      <i class="ti ti-chart-bar"></i> Reports</a>
+    <a href="/logout" class="nav-link mt-3 text-danger">
+      <i class="ti ti-logout"></i> Logout</a>
+  </nav>
+  <div class="sidebar-footer">
+    Logged in as <strong>{{ session.get('admin_name','Admin') }}</strong>
+  </div>
+</div>
+
+<div id="main">
+  <div class="topbar">
+    <h5>{% block page_title %}Dashboard{% endblock %}</h5>
+    <div class="d-flex align-items-center gap-3">
+      {% block topbar_right %}{% endblock %}
+      <span style="font-size:13px;color:#888;">{{ now.strftime('%b %d, %Y') if now else '' }}</span>
+    </div>
+  </div>
+  <div class="content-area">
+    {% block content %}{% endblock %}
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+{% block extra_js %}{% endblock %}
+</body>
+</html>

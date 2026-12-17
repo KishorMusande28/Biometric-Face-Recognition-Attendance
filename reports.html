@@ -1,0 +1,151 @@
+{% extends 'base.html' %}
+{% block title %}Reports{% endblock %}
+{% block page_title %}Attendance Reports{% endblock %}
+
+{% block content %}
+<!-- Filters -->
+<div class="stat-card mb-4">
+  <div class="row g-3 align-items-end">
+    <div class="col-md-3">
+      <label class="form-label" style="font-size:12px;">From Date</label>
+      <input type="date" id="from-date" class="form-control">
+    </div>
+    <div class="col-md-3">
+      <label class="form-label" style="font-size:12px;">To Date</label>
+      <input type="date" id="to-date" class="form-control">
+    </div>
+    <div class="col-md-3">
+      <label class="form-label" style="font-size:12px;">Department</label>
+      <select id="dept-filter" class="form-select">
+        <option value="">All Departments</option>
+        {% for d in departments %}
+        <option>{{ d.department }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-3">
+      <button class="btn btn-primary w-100" onclick="generateReport()">
+        <i class="ti ti-chart-bar me-1"></i>Generate Report
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Summary chart + Table -->
+<div class="row g-3">
+  <div class="col-md-5">
+    <div class="stat-card">
+      <h6 class="fw-600 mb-3" style="font-size:14px;">Attendance Distribution</h6>
+      <canvas id="distChart" height="240"></canvas>
+    </div>
+  </div>
+  <div class="col-md-7">
+    <div class="stat-card">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h6 class="fw-600 mb-0" style="font-size:14px;">Student-wise Report</h6>
+        <button class="btn btn-sm btn-outline-success" onclick="exportCSV()">
+          <i class="ti ti-download me-1"></i>Export CSV
+        </button>
+      </div>
+      <div id="report-table">
+        <p class="text-muted" style="font-size:13px;">Select date range and click "Generate Report".</p>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let chartInst = null;
+let reportData = [];
+
+// Set default dates
+const today = new Date();
+document.getElementById('to-date').value   = today.toISOString().split('T')[0];
+const past = new Date(today); past.setDate(past.getDate() - 30);
+document.getElementById('from-date').value = past.toISOString().split('T')[0];
+
+async function generateReport() {
+  const from = document.getElementById('from-date').value;
+  const to   = document.getElementById('to-date').value;
+  const dept = document.getElementById('dept-filter').value;
+  if (!from || !to) { alert('Please select date range.'); return; }
+
+  document.getElementById('report-table').innerHTML =
+    '<p class="text-muted"><span class="spinner-border spinner-border-sm me-2"></span>Loading...</p>';
+
+  const res = await fetch('/api/report', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from_date: from, to_date: to, department: dept })
+  });
+  reportData = await res.json();
+  renderTable(reportData);
+  renderChart(reportData);
+}
+
+function renderTable(data) {
+  if (!data.length) {
+    document.getElementById('report-table').innerHTML = '<p class="text-muted">No data found.</p>';
+    return;
+  }
+  document.getElementById('report-table').innerHTML = `
+    <div style="overflow-y:auto;max-height:360px;">
+    <table class="table table-sm table-hover" style="font-size:13px;">
+      <thead class="table-light"><tr>
+        <th>Name</th><th>Roll No</th><th>Dept</th><th>Days Present</th><th>%</th>
+      </tr></thead>
+      <tbody>${data.map(s => `<tr>
+        <td><strong>${s.name}</strong></td>
+        <td>${s.roll_number}</td>
+        <td>${s.department}</td>
+        <td>${s.days_present}</td>
+        <td><span class="badge rounded-pill ${
+          s.percentage >= 75 ? 'bg-success' :
+          s.percentage >= 50 ? 'bg-warning text-dark' : 'bg-danger'
+        }">${s.percentage}%</span></td>
+      </tr>`).join('')}</tbody>
+    </table></div>`;
+}
+
+function renderChart(data) {
+  const buckets = { '≥ 90%':0, '75–89%':0, '50–74%':0, '< 50%':0 };
+  data.forEach(s => {
+    const p = parseFloat(s.percentage);
+    if (p >= 90) buckets['≥ 90%']++;
+    else if (p >= 75) buckets['75–89%']++;
+    else if (p >= 50) buckets['50–74%']++;
+    else buckets['< 50%']++;
+  });
+  if (chartInst) chartInst.destroy();
+  chartInst = new Chart(document.getElementById('distChart'), {
+    type: 'doughnut',
+    data: {
+      labels: Object.keys(buckets),
+      datasets: [{ data: Object.values(buckets),
+        backgroundColor: ['#97C459','#B5D4F4','#FAC775','#F09595'],
+        borderWidth: 1.5
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { position: 'bottom', labels: { font: { size:12 } } } }
+    }
+  });
+}
+
+function exportCSV() {
+  if (!reportData.length) { alert('Generate report first.'); return; }
+  const header = ['Name','Roll Number','Department','Days Present','Percentage'];
+  const rows   = reportData.map(s =>
+    [s.name, s.roll_number, s.department, s.days_present, s.percentage+'%']);
+  const csv = [header, ...rows].map(r => r.join(',')).join('\n');
+  const blob = new Blob([csv], { type:'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `attendance_report_${document.getElementById('from-date').value}_${document.getElementById('to-date').value}.csv`;
+  a.click();
+}
+</script>
+{% endblock %}

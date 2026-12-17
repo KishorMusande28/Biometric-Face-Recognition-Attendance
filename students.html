@@ -1,0 +1,94 @@
+{% extends 'base.html' %}
+{% block title %}Students{% endblock %}
+{% block page_title %}Student Management{% endblock %}
+
+{% block topbar_right %}
+<a href="/students/register" class="btn btn-primary btn-sm">
+  <i class="ti ti-user-plus me-1"></i>Register New Student
+</a>
+{% endblock %}
+
+{% block content %}
+<div class="stat-card">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h6 class="fw-600 mb-0" style="font-size:14px;">All Enrolled Students ({{ students|length }})</h6>
+    <input type="text" id="search" class="form-control form-control-sm" placeholder="Search name / roll no..."
+      style="width:220px;" oninput="filterTable(this.value)">
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle" style="font-size:13px;" id="student-table">
+      <thead class="table-light">
+        <tr>
+          <th>#</th>
+          <th>Student</th>
+          <th>Roll No</th>
+          <th>Department</th>
+          <th>Semester</th>
+          <th>Email</th>
+          <th>Face</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in students %}
+        <tr data-name="{{ s.name|lower }}" data-roll="{{ s.roll_number|lower }}">
+          <td>{{ loop.index }}</td>
+          <td>
+            <div class="d-flex align-items-center gap-2">
+              {% if s.photo %}
+              <img src="/static/uploads/{{ s.photo }}" width="32" height="32"
+                style="border-radius:50%;object-fit:cover;">
+              {% else %}
+              <div
+                style="width:32px;height:32px;border-radius:50%;background:#E6F1FB;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#0C447C;">
+                {{ s.name[:2].upper() }}
+              </div>
+              {% endif %}
+              <strong>{{ s.name }}</strong>
+            </div>
+          </td>
+          <td>{{ s.roll_number }}</td>
+          <td>{{ s.department }}</td>
+          <td>Sem {{ s.semester }}</td>
+          <td>{{ s.email or '—' }}</td>
+          <td>
+            {% if s.face_embedding %}
+            <span class="badge bg-success" style="font-size:10px;">Registered</span>
+            {% else %}
+            <span class="badge bg-secondary" style="font-size:10px;">Not set</span>
+            {% endif %}
+          </td>
+          <td>
+            <button class="btn btn-sm btn-outline-danger" onclick="deleteStudent({{ s.id }}, this)"
+              title="Remove student">
+              <i class="ti ti-trash"></i>
+            </button>
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="8" class="text-center text-muted py-4">No students registered yet.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+  function filterTable(q) {
+    document.querySelectorAll('#student-table tbody tr[data-name]').forEach(row => {
+      const match = row.dataset.name.includes(q.toLowerCase()) || row.dataset.roll.includes(q.toLowerCase());
+      row.style.display = match ? '' : 'none';
+    });
+  }
+
+  function deleteStudent(id, btn) {
+    if (!confirm('Remove this student from the system?')) return;
+    fetch(`/students/delete/${id}`, { method: 'POST' })
+      .then(r => r.json()).then(d => {
+        if (d.success) btn.closest('tr').remove();
+      });
+  }
+</script>
+{% endblock %}

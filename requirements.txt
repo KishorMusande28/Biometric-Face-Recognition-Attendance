@@ -1,0 +1,10 @@
+flask==3.0.3
+flask-mysqldb==1.0.1
+deepface==0.0.93
+opencv-python==4.9.0.80
+numpy==1.26.4
+tf-keras==2.16.0
+mysqlclient==2.2.4
+python-dotenv
+python-dotenv==1.2.2
+scipy

@@ -1,0 +1,148 @@
+{% extends 'base.html' %}
+{% block title %}Dashboard{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+
+{% block topbar_right %}
+<span class="badge-live"><span class="dot"></span>Scanner Ready</span>
+{% endblock %}
+
+{% block content %}
+<!-- Stat cards -->
+<div class="row g-3 mb-4">
+  <div class="col-md-3">
+    <div class="stat-card">
+      <div class="lbl mb-1">Total Students</div>
+      <div class="val text-dark">{{ total }}</div>
+      <small class="text-muted">Enrolled &amp; active</small>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="stat-card">
+      <div class="lbl mb-1">Present Today</div>
+      <div class="val" style="color:#3B6D11;">{{ present }}</div>
+      <small class="text-muted">{{ ((present / total * 100)|round(1)) if total else 0 }}% attendance</small>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="stat-card">
+      <div class="lbl mb-1">Late Arrivals</div>
+      <div class="val" style="color:#BA7517;">{{ late }}</div>
+      <small class="text-muted">After 9:15 AM cutoff</small>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="stat-card">
+      <div class="lbl mb-1">Absent Today</div>
+      <div class="val" style="color:#A32D2D;">{{ absent }}</div>
+      <small class="text-muted">Alerts can be sent</small>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3">
+  <!-- Weekly chart -->
+  <div class="col-md-6">
+    <div class="stat-card h-100">
+      <h6 class="fw-600 mb-3" style="font-size:14px;">7-Day Attendance Trend</h6>
+      <canvas id="weeklyChart" height="180"></canvas>
+    </div>
+  </div>
+
+  <!-- Recent check-ins -->
+  <div class="col-md-6">
+    <div class="stat-card h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h6 class="fw-600 mb-0" style="font-size:14px;">Recent Check-ins</h6>
+        <a href="/attendance" class="btn btn-sm btn-outline-primary" style="font-size:12px;">
+          <i class="ti ti-scan me-1"></i>Open Scanner
+        </a>
+      </div>
+      <div style="overflow-y:auto; max-height:260px;">
+        {% for r in recent %}
+        <div class="d-flex align-items-center gap-2 p-2 mb-1" style="border-radius:8px;border:1px solid #f0f0f0;">
+          <div style="width:34px;height:34px;border-radius:50%;background:#E6F1FB;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;color:#0C447C;flex-shrink:0;">
+            {{ r.name[:2].upper() }}
+          </div>
+          <div class="flex-grow-1">
+            <div style="font-size:13px;font-weight:600;">{{ r.name }}</div>
+            <div style="font-size:11px;color:#888;">{{ r.roll_number }} · {{ r.department }}</div>
+          </div>
+          <div class="text-end">
+            <div style="font-size:12px;color:#555;">{{ r.timestamp.strftime('%I:%M %p') if r.timestamp else '' }}</div>
+            <span class="badge rounded-pill
+              {% if r.status == 'present' %}bg-success
+              {% elif r.status == 'late' %}bg-warning text-dark
+              {% else %}bg-danger{% endif %}"
+              style="font-size:10px;">{{ r.status }}</span>
+          </div>
+        </div>
+        {% else %}
+        <p class="text-muted text-center mt-4" style="font-size:13px;">No check-ins yet today.</p>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Low attendance alerts -->
+<div class="row mt-3">
+  <div class="col-12">
+    <div class="stat-card">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h6 class="fw-600 mb-0" style="font-size:14px;"><i class="ti ti-alert-triangle me-1 text-warning"></i>Low Attendance Alerts (&lt; 75%)</h6>
+        <button class="btn btn-sm btn-outline-warning" onclick="loadAlerts()" style="font-size:12px;">Refresh</button>
+      </div>
+      <div id="alerts-body">
+        <p class="text-muted" style="font-size:13px;">Click Refresh to load alerts.</p>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Weekly chart
+const labels = {{ weekly | map(attribute='day') | list | tojson }};
+const counts = {{ weekly | map(attribute='count') | list | tojson }};
+new Chart(document.getElementById('weeklyChart'), {
+  type: 'bar',
+  data: {
+    labels: labels.length ? labels : ['No data'],
+    datasets: [{
+      label: 'Students present',
+      data: counts.length ? counts : [0],
+      backgroundColor: '#B5D4F4',
+      borderColor: '#185FA5',
+      borderWidth: 1.5,
+      borderRadius: 6
+    }]
+  },
+  options: {
+    responsive: true,
+    plugins: { legend: { display: false } },
+    scales: {
+      y: { beginAtZero: true, grid: { color: '#f0f0f0' } },
+      x: { grid: { display: false } }
+    }
+  }
+});
+
+// Load alerts
+function loadAlerts() {
+  fetch('/api/alerts?threshold=75')
+    .then(r => r.json())
+    .then(data => {
+      const el = document.getElementById('alerts-body');
+      if (!data.length) { el.innerHTML = '<p class="text-success" style="font-size:13px;">✓ All students above 75% attendance.</p>'; return; }
+      el.innerHTML = `<table class="table table-sm" style="font-size:13px;">
+        <thead><tr><th>Name</th><th>Roll No</th><th>Dept</th><th>Attendance %</th></tr></thead>
+        <tbody>${data.map(s => `<tr>
+          <td>${s.name}</td><td>${s.roll_number}</td><td>${s.department}</td>
+          <td><span class="badge bg-danger">${s.percentage ?? 0}%</span></td>
+        </tr>`).join('')}</tbody></table>`;
+    });
+}
+loadAlerts();
+</script>
+{% endblock %}

@@ -1,0 +1,177 @@
+{% extends 'base.html' %}
+{% block title %}Live Scan{% endblock %}
+{% block page_title %}Live Face Scan{% endblock %}
+
+{% block topbar_right %}
+<span class="badge-live"><span class="dot"></span>Camera Active</span>
+{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+  <!-- Camera panel -->
+  <div class="col-md-6">
+    <div class="stat-card text-center">
+      <h6 class="fw-600 mb-3" style="font-size:14px;">
+        <i class="ti ti-camera me-1"></i>Webcam Feed
+      </h6>
+
+      <!-- Live video -->
+      <div style="position:relative;display:inline-block;border-radius:12px;overflow:hidden;border:2px solid #E6F1FB;">
+        <video id="video" width="100%" style="max-width:420px;display:block;" autoplay muted playsinline></video>
+        <canvas id="canvas" style="display:none;"></canvas>
+        <!-- Scan overlay corners -->
+        <div style="position:absolute;inset:0;pointer-events:none;">
+          <div style="position:absolute;top:12px;left:12px;width:24px;height:24px;border-top:3px solid #378ADD;border-left:3px solid #378ADD;border-radius:3px 0 0 0;"></div>
+          <div style="position:absolute;top:12px;right:12px;width:24px;height:24px;border-top:3px solid #378ADD;border-right:3px solid #378ADD;border-radius:0 3px 0 0;"></div>
+          <div style="position:absolute;bottom:12px;left:12px;width:24px;height:24px;border-bottom:3px solid #378ADD;border-left:3px solid #378ADD;border-radius:0 0 0 3px;"></div>
+          <div style="position:absolute;bottom:12px;right:12px;width:24px;height:24px;border-bottom:3px solid #378ADD;border-right:3px solid #378ADD;border-radius:0 0 3px 0;"></div>
+          <div id="scanline" style="position:absolute;left:12px;right:12px;height:2px;background:#378ADD;opacity:.8;animation:scandown 2s linear infinite;top:14px;"></div>
+        </div>
+      </div>
+
+      <div class="mt-3 d-flex gap-2 justify-content-center">
+        <button id="btn-start" class="btn btn-primary" onclick="startCamera()">
+          <i class="ti ti-video me-1"></i>Start Camera
+        </button>
+        <button id="btn-capture" class="btn btn-success d-none" onclick="captureAndRecognize()">
+          <i class="ti ti-scan me-1"></i>Scan Face
+        </button>
+        <button id="btn-auto" class="btn btn-outline-primary d-none" onclick="toggleAuto()">
+          <i class="ti ti-player-play me-1"></i>Auto Mode
+        </button>
+      </div>
+
+      <!-- Status -->
+      <div id="status-box" class="mt-3 bg-light text-muted text-center" style="border-radius:10px;padding:14px;">
+        Click "Start Camera" to begin scanning.
+      </div>
+    </div>
+  </div>
+
+  <!-- Today's log panel -->
+  <div class="col-md-6">
+    <div class="stat-card" style="height:100%;">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h6 class="fw-600 mb-0" style="font-size:14px;"><i class="ti ti-list-check me-1"></i>Today's Log</h6>
+        <span id="log-count" class="badge bg-primary rounded-pill">0</span>
+      </div>
+      <div id="log-list" style="overflow-y:auto;max-height:420px;display:flex;flex-direction:column;gap:8px;">
+        <p class="text-muted text-center mt-4" style="font-size:13px;">Attendance logs will appear here.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+@keyframes scandown {
+  0%  { top:14px;  opacity:.9; }
+  85% { top:calc(100% - 14px); opacity:.9; }
+  100%{ top:14px;  opacity:0; }
+}
+.log-entry { display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:8px;border:1px solid #f0f0f0;animation:slideIn .3s ease; }
+@keyframes slideIn { from{opacity:0;transform:translateY(-8px)} to{opacity:1;transform:none} }
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let stream = null;
+let autoTimer = null;
+let autoRunning = false;
+let logCount = 0;
+
+async function startCamera() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { width:640, height:480 }, audio:false });
+    document.getElementById('video').srcObject = stream;
+    document.getElementById('btn-start').classList.add('d-none');
+    document.getElementById('btn-capture').classList.remove('d-none');
+    document.getElementById('btn-auto').classList.remove('d-none');
+    setStatus('Camera started. Click "Scan Face" or enable Auto Mode.', 'info');
+  } catch(e) {
+    setStatus('Camera access denied. Please allow camera permission.', 'danger');
+  }
+}
+
+async function captureAndRecognize() {
+  const video  = document.getElementById('video');
+  const canvas = document.getElementById('canvas');
+  canvas.width  = video.videoWidth;
+  canvas.height = video.videoHeight;
+  canvas.getContext('2d').drawImage(video, 0, 0);
+  const imgData = canvas.toDataURL('image/jpeg', 0.85);
+
+  setStatus('<span class="spinner-border spinner-border-sm me-2"></span>Scanning face...', 'secondary');
+
+  const res = await fetch('/api/recognize', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ image: imgData })
+  });
+  const data = await res.json();
+  handleResult(data);
+}
+
+function handleResult(data) {
+  if (!data.success) {
+    setStatus(`<i class="ti ti-x-circle me-1"></i>${data.message}`, 'danger');
+    return;
+  }
+  if (data.already_marked) {
+    setStatus(`<i class="ti ti-info-circle me-1"></i>${data.message}`, 'warning');
+    return;
+  }
+  const colorMap = { present:'success', late:'warning' };
+  const color = colorMap[data.status] || 'success';
+  setStatus(`<i class="ti ti-check me-1"></i>${data.message} (${(data.score*100).toFixed(1)}% match)`, color);
+  addLogEntry(data);
+}
+
+function addLogEntry(data) {
+  const list = document.getElementById('log-list');
+  if (list.querySelector('p')) list.innerHTML = '';
+  logCount++;
+  document.getElementById('log-count').textContent = logCount;
+
+  const div = document.createElement('div');
+  div.className = 'log-entry';
+  div.innerHTML = `
+    <div style="width:36px;height:36px;border-radius:50%;background:#E6F1FB;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:#0C447C;flex-shrink:0;">
+      ${data.student.name.substring(0,2).toUpperCase()}
+    </div>
+    <div class="flex-grow-1">
+      <div style="font-size:13px;font-weight:600;">${data.student.name}</div>
+      <div style="font-size:11px;color:#888;">${data.student.roll_number} · ${data.student.department}</div>
+    </div>
+    <div class="text-end">
+      <div style="font-size:12px;color:#555;">${data.time}</div>
+      <span class="badge rounded-pill ${data.status==='present'?'bg-success':'bg-warning text-dark'}"
+        style="font-size:10px;">${data.status}</span>
+    </div>`;
+  list.prepend(div);
+}
+
+function setStatus(msg, type) {
+  const types = { info:'#E6F1FB', success:'#EAF3DE', danger:'#FCEBEB', warning:'#FAEEDA', secondary:'#f4f4f4' };
+  const textColors = { info:'#0C447C', success:'#27500A', danger:'#791F1F', warning:'#633806', secondary:'#555' };
+  const box = document.getElementById('status-box');
+  box.style.background = types[type] || '#f4f4f4';
+  box.style.color      = textColors[type] || '#555';
+  box.innerHTML        = msg;
+}
+
+function toggleAuto() {
+  autoRunning = !autoRunning;
+  const btn = document.getElementById('btn-auto');
+  if (autoRunning) {
+    btn.innerHTML = '<i class="ti ti-player-pause me-1"></i>Stop Auto';
+    btn.className = 'btn btn-warning';
+    autoTimer = setInterval(captureAndRecognize, 3000);
+  } else {
+    btn.innerHTML = '<i class="ti ti-player-play me-1"></i>Auto Mode';
+    btn.className = 'btn btn-outline-primary';
+    clearInterval(autoTimer);
+  }
+}
+</script>
+{% endblock %}
